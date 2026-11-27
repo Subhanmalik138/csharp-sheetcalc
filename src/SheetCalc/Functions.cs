@@ -257,7 +257,7 @@ public static class Functions
     private static CellValue Large(FunctionContext ctx)
     {
         ctx.RequireArity(2, 2);
-        var numbers = ctx.Expand(ctx.Args[0]).Select(v => v.TryAsNumber(out var num) ? num : (double?)null).Where(x => x.HasValue).Select(x => x!.Value).OrderByDescending(v => v).ToList();
+        var numbers = ctx.Expand(ctx.Args[0]).Where(v => v.Kind != CellValueKind.Blank).Select(v => v.TryAsNumber(out var num) ? num : (double?)null).Where(x => x.HasValue).Select(x => x!.Value).OrderByDescending(v => v).ToList();
         var k = (int)Evaluator.ToNumber(ctx.Arg(1));
         if (k < 1 || k > numbers.Count)
             return CellValue.FromError("#NUM!");
@@ -267,7 +267,7 @@ public static class Functions
     private static CellValue Small(FunctionContext ctx)
     {
         ctx.RequireArity(2, 2);
-        var numbers = ctx.Expand(ctx.Args[0]).Select(v => v.TryAsNumber(out var num) ? num : (double?)null).Where(x => x.HasValue).Select(x => x!.Value).OrderBy(v => v).ToList();
+        var numbers = ctx.Expand(ctx.Args[0]).Where(v => v.Kind != CellValueKind.Blank).Select(v => v.TryAsNumber(out var num) ? num : (double?)null).Where(x => x.HasValue).Select(x => x!.Value).OrderBy(v => v).ToList();
         var k = (int)Evaluator.ToNumber(ctx.Arg(1));
         if (k < 1 || k > numbers.Count)
             return CellValue.FromError("#NUM!");
@@ -314,7 +314,7 @@ public static class Functions
     {
         ctx.RequireArity(2, 3);
         var number = Evaluator.ToNumber(ctx.Arg(0));
-        var numbers = ctx.Expand(ctx.Args[1]).Select(v => v.TryAsNumber(out var n) ? n : (double?)null).Where(n => n.HasValue).Select(n => n!.Value).ToList();
+        var numbers = ctx.Expand(ctx.Args[1]).Where(v => v.Kind != CellValueKind.Blank).Select(v => v.TryAsNumber(out var n) ? n : (double?)null).Where(x => x.HasValue).Select(x => x!.Value).ToList();
         var ascending = ctx.Args.Count > 2 && Evaluator.ToNumber(ctx.Arg(2)) != 0;
         var rank = ascending
             ? numbers.Count(v => v < number) + 1
@@ -572,7 +572,10 @@ public static class Functions
     private static CellValue If(FunctionContext ctx)
     {
         ctx.RequireArity(2, 3);
-        var condition = ToBool(ctx.Eval(ctx.Args[0]));
+        var conditionValue = ctx.Eval(ctx.Args[0]);
+        if (conditionValue.IsError)
+            return conditionValue;
+        var condition = ToBool(conditionValue);
         if (condition is null)
             return CellValue.FromError("#VALUE!");
         if (condition.Value)
@@ -586,7 +589,10 @@ public static class Functions
             return CellValue.FromError("#VALUE!");
         for (var i = 0; i < ctx.Args.Count; i += 2)
         {
-            var condition = ToBool(ctx.Eval(ctx.Args[i]));
+            var conditionValue = ctx.Eval(ctx.Args[i]);
+            if (conditionValue.IsError)
+                return conditionValue;
+            var condition = ToBool(conditionValue);
             if (condition is null)
                 return CellValue.FromError("#VALUE!");
             if (condition.Value)
@@ -1031,13 +1037,17 @@ public sealed class FunctionContext
         return values;
     }
 
-    /// <summary>All arguments flattened to numbers; text and blanks are skipped, errors propagate.</summary>
+    /// <summary>All arguments flattened to numbers; text and blanks are skipped (as in Excel aggregates), errors propagate.</summary>
     public List<double> Numbers()
     {
         var numbers = new List<double>();
         foreach (var value in Values())
-            if (value.TryAsNumber(out var number) && value.Kind != CellValueKind.Text)
+        {
+            if (value.Kind == CellValueKind.Blank || value.Kind == CellValueKind.Text)
+                continue;
+            if (value.TryAsNumber(out var number))
                 numbers.Add(number);
+        }
         return numbers;
     }
 

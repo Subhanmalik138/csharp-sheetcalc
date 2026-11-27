@@ -142,11 +142,36 @@ public sealed class Sheet
         }
 
         // 3. Anything left over is in a cycle, or only reachable through one.
-        foreach (var cell in formulas.Where(c => !evaluated.Contains(c)))
+        // Mark cycle members first so downstream cells see #CYCLE! when evaluated.
+        foreach (var cell in formulas.Where(c => !evaluated.Contains(c) && IsInCycle(c, formulas)))
         {
-            cell.Value = IsInCycle(cell, formulas)
-                ? CellValue.FromError("#CYCLE!")
-                : evaluator.Evaluate(cell.Ast!); // error from the cyclic dependency propagates
+            cell.Value = CellValue.FromError("#CYCLE!");
+            evaluated.Add(cell);
+        }
+        // The remaining cells form a DAG once cycles are removed; evaluate them in
+        // dependency order (a fixpoint loop, bounded by the number of cells).
+        var pending = formulas.Where(c => !evaluated.Contains(c)).ToList();
+        while (pending.Count > 0)
+        {
+            var progressed = false;
+            foreach (var cell in pending.ToList())
+            {
+                var settled = cell.References.All(a =>
+                    !_cells.TryGetValue(a, out var dep) || dep.Ast is null || !dep.IsFormula || evaluated.Contains(dep));
+                if (!settled)
+                    continue;
+                cell.Value = evaluator.Evaluate(cell.Ast!);
+                evaluated.Add(cell);
+                pending.Remove(cell);
+                progressed = true;
+            }
+            if (!progressed)
+            {
+                // Unreachable in a DAG; evaluate the rest rather than hang.
+                foreach (var cell in pending)
+                    cell.Value = evaluator.Evaluate(cell.Ast!);
+                break;
+            }
         }
     }
 
