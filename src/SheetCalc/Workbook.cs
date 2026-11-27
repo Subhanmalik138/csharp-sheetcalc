@@ -28,8 +28,8 @@ public sealed class Workbook
         _sheets.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase))
         ?? throw new KeyNotFoundException($"No sheet named '{name}'.");
 
-    /// <summary>Rename a sheet. Internal: used by the JSON loader so a fresh workbook does not keep a stray "Sheet1".</summary>
-    internal Sheet RenameSheet(Sheet sheet, string name)
+    /// <summary>Rename a sheet.</summary>
+    public Sheet RenameSheet(Sheet sheet, string name)
     {
         if (_sheets.Any(s => s != sheet && string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException($"A sheet named '{name}' already exists.");
