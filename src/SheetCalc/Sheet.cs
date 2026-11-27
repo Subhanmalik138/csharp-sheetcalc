@@ -16,7 +16,7 @@ public sealed class Sheet
         Name = name;
     }
 
-    public string Name { get; }
+    public string Name { get; internal set; }
     public IReadOnlyDictionary<CellAddress, Cell> Cells => _cells;
 
     /// <summary>Store what the user typed in a cell and recalculate the sheet.</summary>
